@@ -92,9 +92,16 @@ module.exports = function attach(io) {
     const view = g.view();
     view.seats = view.seats.map((s, i) => ({ ...s, isBot: Boolean(g.seats?.[i]?.isBot) }));
     const curSeat = g.seats?.[g.turn];
-    if (curSeat?.isBot && r.lastBotAnnounced !== key) {
+    if (curSeat?.isBot && r.lastBotAnnounced !== key && ['spin', 'letter', 'prize', 'super', 'superSolve'].includes(g.phase)) {
       r.lastBotAnnounced = key;
-      nsp.to(code).emit('chat', { name: curSeat.name, text: 'Düşünürəm...' });
+      const lines = {
+        spin: 'Çarxı fırladıram...',
+        letter: 'Hərf seçirəm...',
+        prize: 'Mükafatı ölçüb-biçirəm...',
+        super: 'Superfinal hərfini seçirəm...',
+        superSolve: 'Son cavabı yoxlayıram...'
+      };
+      nsp.to(code).emit('chat', { name: curSeat.name, text: lines[g.phase] || 'Düşünürəm...' });
     }
     nsp.to(code).emit('state', { ...view, code, viewers: r.viewers.size, hasBots: hasBot, timeLeft: r.deadline ? Math.max(0, r.deadline - Date.now()) : 0 });
     scheduleBotIfNeeded(code);
@@ -140,11 +147,11 @@ module.exports = function attach(io) {
       return out;
     });
     on('fillBots', d => {
-      const r = rooms.get(code); if (!r || r.owner !== token) throw new Error('Yalnız otaq sahibi bot əlavə edə bilər');
+      const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); if (r.owner && r.owner !== token) throw new Error('Yalnız otaq sahibi bot əlavə edə bilər'); if (!r.owner) r.owner = token;
       return { added: fillBots(r, d.count) };
     });
     on('join', d => enter(String(d.code || '').trim().toUpperCase(), d));
-    on('next', () => { const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); if (r.owner && r.owner !== token) throw new Error('Yalnız otaq sahibi raundu başlada bilər'); if (!r.owner) r.owner = token; r.game.next(); });
+    on('next', () => { const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); if (r.owner && r.owner !== token) throw new Error('Yalnız otaq sahibi raundu başlada bilər'); if (!r.owner) r.owner = token; r.lastBotAnnounced = null; r.game.next(); });
     on('act', d => { if (!token) throw new Error('Tamaşaçı oyun hərəkəti edə bilməz'); const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); r.game.act(token, d.type, d.value); });
     on('chat', d => {
       if (!code) throw new Error('Əvvəlcə otağa qoşulun');

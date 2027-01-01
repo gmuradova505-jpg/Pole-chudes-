@@ -72,7 +72,7 @@ input:focus,select:focus{border-color:var(--gold)}
 .host-tools button{padding:5px 10px;font-size:11px}
 
 #seats{display:flex;gap:6px;overflow-x:auto;padding:4px 0;margin-bottom:6px}
-.pod{min-width:104px;padding:6px 8px;border-radius:10px;background:rgba(20,24,60,0.84);border:1px solid rgba(120,135,205,0.4);font-size:11px;text-align:center;flex:1}
+.pod{min-width:92px;padding:6px 7px;border-radius:10px;background:rgba(20,24,60,0.84);border:1px solid rgba(120,135,205,0.4);font-size:11px;text-align:center;flex:1 0 0}
 .pod.on{border-color:var(--gold);box-shadow:0 0 14px rgba(246,203,103,0.45);background:rgba(46,38,94,0.92)}
 .pod.out{opacity:.45}
 .pod .score{color:var(--gold2);font-weight:900;font-size:12px}
@@ -650,14 +650,18 @@ function updatePodiums3D(seats, turnIdx) {
   podiumMeshes.forEach(g => podiumGroup.remove(g));
   podiumMeshes = [];
   if (!seats?.length) return;
-  const count = seats.length, radius = 8.4;
+  const count = seats.length, radius = 7.6;
   const suits = [0x1f355e, 0x3b234a, 0x1d4d4f, 0x4b382a, 0x263a6b, 0x52283c, 0x2a4638];
 
   seats.forEach((p, i) => {
-    const angle = Math.PI * 0.82 + (i / Math.max(count - 1, 1)) * (Math.PI * 1.36);
+    // Spread seats cleanly around the wheel arc (avoiding host at -4.6,-1.8 and flipper at 6.9,-5.8)
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const angle = Math.PI * 0.14 + t * (Math.PI * 0.72);
     const isTurn = i === turnIdx;
     const g = new THREE.Group();
-    g.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius - 0.5);
+    const px = Math.cos(angle) * radius * 1.18 - (radius * 0.59);
+    const pz = 1.2 + Math.sin(angle) * radius * 0.72;
+    g.position.set(px, 0, pz);
     g.lookAt(0, 0, 1.2);
 
     const body = new THREE.Mesh(
@@ -900,9 +904,16 @@ function render(s) {
     lastSay = s.say;
     if (!muted && 'speechSynthesis' in window) {
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(s.say);
-      u.lang = s.lang === 'az' ? 'az-AZ' : s.lang === 'ru' ? 'ru-RU' : 'en-US';
-      u.rate = 0.96; speechSynthesis.speak(u);
+      const voices = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
+      const targetPrefix = s.lang === 'ru' ? 'ru' : s.lang === 'en' ? 'en' : 'az';
+      const matched = voices.find(v => (v.lang || '').toLowerCase().startsWith(targetPrefix));
+      if (matched) {
+        const u = new SpeechSynthesisUtterance(s.say);
+        u.voice = matched;
+        u.lang = matched.lang;
+        u.rate = 0.96;
+        speechSynthesis.speak(u);
+      }
     }
   }
   if (['roundEnd', 'end'].includes(s.phase) && lastState !== s.phase) {
