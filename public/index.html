@@ -1,0 +1,41 @@
+<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sözlər meydanı</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#6a2fb5,#1b0b45 60%,#0a0524);color:#fff;font:16px system-ui;text-align:center;min-height:100vh;padding:8px}
+button,input,select{font:inherit;padding:8px 12px;margin:2px;border-radius:6px;border:0}button{background:#ffc93c;color:#241050;cursor:pointer}button:disabled{opacity:.35}
+#board span{display:inline-block;width:min(52px,8vw);line-height:1.5;font-size:min(34px,5.5vw);margin:2px;background:#1478d4;border:2px solid #9fe0ff;border-radius:4px;min-height:1.5em;vertical-align:top}
+#board span.o{background:#fff;color:#1b0b45;animation:f .6s}@keyframes f{from{transform:rotateY(180deg)}}
+#wrap{position:relative;width:min(280px,75vw);aspect-ratio:1;margin:12px auto}#wheel{position:absolute;inset:0;border-radius:50%;border:8px solid #ffc93c;transition:transform 4s cubic-bezier(.15,.7,.1,1)}
+#wheel b{position:absolute;inset:0;font-size:11px;padding-top:8px;text-shadow:0 1px 3px #000}#wrap i{position:absolute;left:calc(50% - 10px);top:-6px;border:10px solid transparent;border-top:22px solid #fff;z-index:1}
+#seats{display:flex;gap:8px;justify-content:center}.pod{flex:1;max-width:200px;padding:10px;background:linear-gradient(#3b2477,#160a38);border-top:6px solid #555;border-radius:8px 8px 0 0}.pod.on{border-color:#ffc93c;box-shadow:0 0 30px #ffc93c}
+#log{max-height:100px;overflow:auto}.host{font-size:18px;min-height:3em}
+</style>
+<div id="join"><h1>Sözlər meydanı</h1><input id="name" placeholder="Adınız"><input id="code" placeholder="Otaq kodu"><select id="lang"><option>az<option>ru<option>en</select><br><button onclick="go('create')">Otaq yarat</button><button onclick="go('join')">Oyunçu kimi qoşul</button><button onclick="go('join',true)">Tamaşaçı kimi bax</button></div>
+<div id="game" hidden><div id="info"></div><div class="host">🎙️ <span id="say"></span></div><h3 id="q"></h3><div id="board"></div>
+<div id="wrap"><i></i><div id="wheel"></div></div><div id="seats"></div><div id="controls"></div><div id="keys"></div>
+<p><button onclick="emit('next')">Raundu başlat (sahib)</button></p><div id="log"></div><input id="msg" placeholder="Mesaj"><button onclick="chat(msg.value);msg.value=''">Göndər</button><button onclick="chat('👏')">👏</button><button onclick="chat('🔥')">🔥</button></div>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=id=>document.getElementById(id),io_=io('/pole');let st,said,spun,turns=0;
+const emit=(e,d)=>io_.emit(e,d,r=>{if(!r.ok)$('say').textContent=r.error});
+const act=(type,value)=>emit('act',{type,value}),chat=text=>text&&emit('chat',{text});
+const el=(tag,text,parent,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e};
+function enter(e,d){io_.emit(e,d,r=>{if(!r.ok)return alert(r.error);sessionStorage.pole=JSON.stringify({code:r.code,token:r.token,name:d.name,spectate:!r.token});$('join').hidden=true;$('game').hidden=false})}
+function go(e,spectate){enter(e,{name:$('name').value,code:$('code').value,lang:$('lang').value,spectate})}
+io_.on('connect',()=>sessionStorage.pole&&enter('join',JSON.parse(sessionStorage.pole)));
+io_.on('chat',m=>el('div',m.name+': '+m.text,$('log')).scrollIntoView(false));
+io_.on('state',s=>{st=s;
+ $('info').textContent=`${s.round}. Otaq: ${s.code}. Tamaşaçı: ${s.viewers}. Oyunçular: ${s.lobby.join(', ')}`;
+ $('say').textContent=s.say;$('q').textContent=s.question||'';
+ if(said!==s.say){said=s.say;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s.say);u.lang='az-AZ';speechSynthesis.speak(u)}
+ $('board').replaceChildren();s.board.forEach(c=>el('span',c||'',$('board'),c?'o':''));
+ const n=s.sectors.length,a=360/n,w=$('wheel');
+ if(!w.children.length){w.style.background=`conic-gradient(from ${-a/2}deg,${s.sectors.map((_,i)=>`${['#d7263d','#1b75bc','#2a9d5c','#8a3ffc','#e8721c'][i%5]} ${i*a}deg ${(i+1)*a}deg`)})`;s.sectors.forEach((v,i)=>el('b',v,w).style.transform=`rotate(${i*a}deg)`)}
+ const key=s.spin&&s.round+s.spin.n;if(s.spin&&key!==spun){spun=key;w.style.transform=`rotate(${++turns*1800-s.spin.index*a}deg)`}
+ $('seats').replaceChildren();s.seats.forEach((p,i)=>{const d=el('div','',$('seats'),'pod'+(i===s.turn?' on':''));el('div',(p.online?'🧑 ':'📴 ')+p.name+(p.out?' (çıxıb)':''),d);el('h2',p.score,d);el('div',p.letters.join(' '),d)});
+ const c=$('controls'),k=$('keys');c.replaceChildren();k.replaceChildren();
+ const b=(t,f,to=c)=>el('button',t,to).onclick=f;
+ if(s.phase==='spin')b('Çarxı fırlat',()=>act('spin'));
+ if(s.phase==='prize'){b('Mükafat',()=>act('prize','take'));b('Oyun',()=>act('prize','play'))}
+ if(['spin','letter','superSolve'].includes(s.phase)){const i=el('input','',c);i.placeholder='Bütün söz';b('Cavab ver',()=>act(s.phase==='superSolve'?'superSolve':'solve',i.value))}
+ if(['spin','letter','super'].includes(s.phase))s.alphabet.forEach(l=>{const v=s.vowels.includes(l),t=s.phase==='super'?'superLetter':s.phase==='letter'?(!v&&'letter'):(v&&'vowel');const x=el('button',l,k);x.disabled=!t||s.used.includes(l);x.onclick=()=>act(t,l)});
+});
+</script></html>
