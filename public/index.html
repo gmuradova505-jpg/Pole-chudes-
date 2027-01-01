@@ -178,6 +178,7 @@ input:focus,select:focus{border-color:var(--gold)}
         <div class="host-tools">
           <button id="fillBotsBtn" class="secondary" onclick="emit('fillBots')">🤖 Boş yerləri botla doldur</button>
           <button id="nextBtn" onclick="emit('next')">Raundu başlat / Növbəti</button>
+          <button id="finishBtn" class="secondary" onclick="emit('finishRound')">🏁 Raundu bitir</button>
         </div>
       </section>
 
@@ -346,10 +347,11 @@ function makeBackdropTex() {
 }
 
 const wall = new THREE.Mesh(
-  new THREE.CylinderGeometry(19.6, 19.6, 13.0, 72, 1, true, Math.PI * 0.68, Math.PI * 1.64),
-  new THREE.MeshStandardMaterial({ map: makeBackdropTex(), roughness: 0.45, metalness: 0.3, side: THREE.BackSide })
+  new THREE.CylinderGeometry(20.2, 20.2, 13.5, 72, 1, true, Math.PI * 0.72, Math.PI * 1.56),
+  new THREE.MeshStandardMaterial({ map: makeBackdropTex(), roughness: 0.42, metalness: 0.3, side: THREE.BackSide })
 );
-wall.position.y = 6.2;
+wall.rotation.y = Math.PI;
+wall.position.y = 6.4;
 scene.add(wall);
 
 const ledPillars = [];
@@ -579,26 +581,18 @@ const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.9, 8), ne
 wand.position.set(0, -0.65, 0.56); wand.rotation.x = 1.25; flipper.rightArm.add(wand);
 let flipperAnimTimer = 0;
 
-/* ===================== STUDIO AUDIENCE (3 TIERED RISERS) ===================== */
+/* ===================== STUDIO AUDIENCE (CLEAN AMPHITHEATER) ===================== */
 const audience = [];
 const audColors = [0x1e2c54, 0x382348, 0x1a3e47, 0x483324, 0x282d52, 0x4a1d36];
-for (let row = 0; row < 3; row++) {
-  const radius = 14.3 + row * 1.45;
-  const riserH = 0.48 + row * 0.56;
-  const riser = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius + 0.65, radius + 0.72, riserH, 56, 1, false, -0.95, 1.9),
-    new THREE.MeshStandardMaterial({ color: 0x111530, metalness: 0.55, roughness: 0.45 })
-  );
-  riser.position.y = riserH / 2;
-  riser.receiveShadow = true;
-  scene.add(riser);
-
-  const count = 13 + row * 2;
+for (let row = 0; row < 2; row++) {
+  const radius = 15.2 + row * 1.5;
+  const baseY = row * 0.55;
+  const count = 14 + row * 2;
   for (let i = 0; i < count; i++) {
-    const ang = -0.9 + (i / (count - 1)) * 1.8;
+    const ang = -0.88 + (i / (count - 1)) * 1.76;
     const x = Math.sin(ang) * radius;
     const z = Math.cos(ang) * radius;
-    if (Math.abs(x) < 3.8 && z > 11.5) continue;
+    if (z < 2.0) continue; // keep behind contestants, never in front of wheel
     const p = createPerson({
       skin: [0xf2c6aa, 0xd9a382, 0xe8ba9d, 0xc78f6d][i % 4],
       hair: [0x1c1715, 0x4a3525, 0x2d241e, 0x6b4c35][i % 4],
@@ -606,9 +600,9 @@ for (let row = 0; row < 3; row++) {
       hairStyle: i % 3 === 0 ? 'bun' : (i % 4 === 1 ? 'long' : 'short'),
       glasses: i % 5 === 0
     });
-    p.root.scale.setScalar(0.9);
-    p.root.position.set(x, riserH, z);
-    p.root.lookAt(0, riserH + 1.2, -3);
+    p.root.scale.setScalar(0.88);
+    p.root.position.set(x, baseY, z);
+    p.root.lookAt(0, baseY + 1.2, -3);
     scene.add(p.root);
     audience.push({ ...p, phase: i * 0.6 + row });
   }
@@ -760,8 +754,8 @@ function updatePodiums3D(seats, turnIdx) {
     const isTurn = i === turnIdx;
 
     const g = new THREE.Group();
-    const px = Math.sin(angle) * 8.6;
-    const pz = 1.2 + Math.cos(angle) * 5.2;
+    const px = Math.sin(angle) * 7.8;
+    const pz = 1.2 + Math.cos(angle) * 5.6;
     g.position.set(px, 0, pz);
     g.lookAt(0, 0, 1.2);
 
@@ -937,7 +931,17 @@ function resume() {
 }
 
 socket.on('connect', () => { if (!session) resume(); });
-socket.on('chat', m => { const line = document.createElement('div'); line.textContent = m.name + ': ' + m.text; $('log').append(line); $('log').scrollTop = $('log').scrollHeight; });
+let lastChatSig = '';
+socket.on('chat', m => {
+  const sig = m.name + '|' + m.text;
+  if (sig === lastChatSig && m.name.includes('(Bot)')) return;
+  lastChatSig = sig;
+  const line = document.createElement('div');
+  line.innerHTML = `<strong style="color:var(--gold2)">${m.name.replace(/</g,'&lt;')}</strong>: ${m.text.replace(/</g,'&lt;')}`;
+  $('log').append(line);
+  while ($('log').children.length > 60) $('log').removeChild($('log').firstChild);
+  $('log').scrollTop = $('log').scrollHeight;
+});
 function el(tag, text, parent, cls) { const x = document.createElement(tag); x.textContent = text; if (cls) x.className = cls; parent.append(x); return x; }
 
 function spinWheel3D(s) {
@@ -945,9 +949,15 @@ function spinWheel3D(s) {
   if (key === lastSpin) return;
   lastSpin = key;
   const n = s.sectors.length, stepRad = (Math.PI * 2) / n;
-  wheelTargetRot += Math.PI * 10 + (Math.PI * 2 - s.spin.index * stepRad);
+  const target = (Math.PI * 2 - s.spin.index * stepRad) % (Math.PI * 2);
+  const curMod = ((wheelTargetRot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  let delta = target - curMod;
+  if (delta < 0) delta += Math.PI * 2;
+  wheelTargetRot += Math.PI * 12 + delta;
   $('wheelValue').textContent = 'Çarx: ' + s.sectors[s.spin.index];
-  tone([540, 680, 820], 0.08, 'square');
+  $('wheelValue').style.borderColor = '#ffecad';
+  flipperAnimTimer = 1.2;
+  tone([540, 680, 820, 960], 0.07, 'square');
 }
 
 function render(s) {
@@ -995,7 +1005,10 @@ function render(s) {
 
   $('solveBtn').disabled = !myTurn || !['spin', 'letter', 'superSolve'].includes(s.phase);
   $('fillBotsBtn').disabled = !session?.isOwner || s.phase !== 'lobby' || s.lobby.length >= 7;
-  $('nextBtn').disabled = (!session?.isOwner && !s.hasBots) || !['roundEnd', 'lobby'].includes(s.phase);
+  const canManage = session?.isOwner || s.hasBots;
+  $('nextBtn').disabled = !canManage || !['roundEnd', 'lobby', 'end'].includes(s.phase);
+  $('nextBtn').textContent = s.phase === 'end' ? '🔄 Yeni Oyun (Lobbi)' : 'Raundu başlat / Növbəti';
+  $('finishBtn').disabled = !canManage || ['lobby', 'end'].includes(s.phase);
   deadline = s.timeLeft ? Date.now() + s.timeLeft : 0;
 
   if (lastSay !== s.say) {

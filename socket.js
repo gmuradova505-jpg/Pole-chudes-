@@ -92,8 +92,9 @@ module.exports = function attach(io) {
     const view = g.view();
     view.seats = view.seats.map((s, i) => ({ ...s, isBot: Boolean(g.seats?.[i]?.isBot) }));
     const curSeat = g.seats?.[g.turn];
-    if (curSeat?.isBot && r.lastBotAnnounced !== key && ['spin', 'letter', 'prize', 'super', 'superSolve'].includes(g.phase)) {
-      r.lastBotAnnounced = key;
+    const botKey = `${curSeat?.name || ''}:${key}`;
+    if (curSeat?.isBot && r.lastBotAnnounced !== botKey && ['spin', 'letter', 'prize', 'super', 'superSolve'].includes(g.phase)) {
+      r.lastBotAnnounced = botKey;
       const lines = {
         spin: 'Çarxı fırladıram...',
         letter: 'Hərf seçirəm...',
@@ -151,7 +152,21 @@ module.exports = function attach(io) {
       return { added: fillBots(r, d.count) };
     });
     on('join', d => enter(String(d.code || '').trim().toUpperCase(), d));
-    on('next', () => { const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); if (r.owner && r.owner !== token) throw new Error('Yalnız otaq sahibi raundu başlada bilər'); if (!r.owner) r.owner = token; r.lastBotAnnounced = null; r.game.next(); });
+    on('next', () => {
+      const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı');
+      const hasBots = r.game.players.some(p => p.isBot);
+      if (r.owner && r.owner !== token && !hasBots) throw new Error('Yalnız otaq sahibi raundu başlada bilər');
+      if (!r.owner) r.owner = token;
+      r.lastBotAnnounced = null; r.game.next();
+    });
+    on('finishRound', () => {
+      const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı');
+      const hasBots = r.game.players.some(p => p.isBot);
+      if (r.owner && r.owner !== token && !hasBots) throw new Error('Yalnız otaq sahibi raundu bitirə bilər');
+      clearTimeout(r.timer); clearTimeout(r.botTimer);
+      r.lastBotAnnounced = null;
+      r.game.finishRoundNow('Raundu bitir / Oyunu yekunlaşdır düyməsi basıldı.');
+    });
     on('act', d => { if (!token) throw new Error('Tamaşaçı oyun hərəkəti edə bilməz'); const r = rooms.get(code); if (!r) throw new Error('Otaq tapılmadı'); r.game.act(token, d.type, d.value); });
     on('chat', d => {
       if (!code) throw new Error('Əvvəlcə otağa qoşulun');

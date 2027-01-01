@@ -25,6 +25,13 @@ class Game {
   get current() { return this.seats?.[this.turn]; }
   upper(s) { return String(s ?? '').trim().toLocaleUpperCase(this.lang); }
   next() {
+    if (this.phase === 'end') {
+      this.stage = -1; this.phase = 'lobby'; this.winners = []; this.used = []; this.q = null; this.spin = null;
+      this.players.forEach(p => { p.score = 0; p.out = false; });
+      this.seats = []; this.turn = 0;
+      this.say = 'Yeni oyun üçün lobbi hazırdır! Botları doldurub başlada bilərsiniz.';
+      return;
+    }
     need(['lobby', 'roundEnd'].includes(this.phase), 'Raund hələ bitməyib');
     if (this.phase === 'lobby') {
       need(this.players.length === 7, 'Başlamaq üçün dəqiq 7 oyunçu lazımdır');
@@ -106,6 +113,25 @@ class Game {
       this.superWon = L === this.q.answer; this.phase = 'end';
       this.say = `${this.superWon ? 'Superfinalı qazandınız!' : 'Bu dəfə alınmadı.'} Cavab: ${this.q.answer}. Çempion: ${p.name}.`;
     } else need(false, 'Naməlum əmr');
+  }
+  finishRoundNow(reason = 'Raund vaxtından əvvəl yekunlaşdırıldı.') {
+    if (this.phase === 'end') return;
+    if (this.stage === 4) {
+      this.superWon = false;
+      this.phase = 'end';
+      const champ = this.current || this.seats?.[0];
+      this.say = `${reason} Cavab: ${this.q?.answer || '—'}. Çempion: ${champ?.name || '—'}.`;
+      return;
+    }
+    const p = this.current || this.seats?.[0];
+    if (p) {
+      this.winners[this.stage] = p;
+      this.phase = 'roundEnd';
+      this.say = `${reason} Cavab: ${this.q?.answer || '—'}. Raundun qalibi: ${p.name}!`;
+    } else {
+      this.phase = 'end';
+      this.say = `${reason} Oyun başa çatdı.`;
+    }
   }
   timeout() {
     if (['spin', 'letter', 'prize'].includes(this.phase)) { this.extra = false; this.pass('Vaxt bitdi!'); }
