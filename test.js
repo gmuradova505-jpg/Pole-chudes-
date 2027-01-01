@@ -36,5 +36,14 @@ srv.listen(0, async () => {
   assert(t.seats[0].score === 0 && t.turn === 1);
   sector = RULES.sectors.indexOf(100); t.act('u1', 'spin'); t.act('u1', 'letter', 'd');
   assert(t.seats[1].score === 100);
+  sector = RULES.sectors.indexOf('FREE'); const before = t.used.length; t.act('u1', 'spin');
+  assert(t.used.length === before + 1);
+  const turn = t.turn; t.timeout(); assert(t.turn !== turn);
+  // server timer passes the turn by itself
+  const solo = open(); const r2 = await call(solo, 'create', { name: 'A' });
+  for (let k = 1; k < 7; k++) await call(open(), 'join', { code: r2.code, name: 'B' + k });
+  const g2 = rooms.get(r2.code).game; g2.rules.turnSeconds = 0.2;
+  await call(solo, 'next'); await new Promise(r => setTimeout(r, 300));
+  assert(g2.turn !== 0);
   console.log('BÜTÜN TESTLƏR KEÇDİ'); process.exit(0);
 });

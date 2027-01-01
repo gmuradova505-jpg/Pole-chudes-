@@ -1,1 +1,1 @@
-{"name":"pole-module","private":true,"scripts":{"start":"node server.js","test":"node test.js"},"dependencies":{"express":"^4.21.0","socket.io":"^4.8.0"},"devDependencies":{"socket.io-client":"^4.8.0"}}
+{"name":"pole-module","private":true,"engines":{"node":">=20"},"scripts":{"start":"node server.js","test":"node test.js"},"dependencies":{"express":"^4.21.0","socket.io":"^4.8.0"},"devDependencies":{"socket.io-client":"^4.8.0"}}
