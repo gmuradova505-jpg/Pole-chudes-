@@ -207,6 +207,7 @@ input:focus,select:focus{border-color:var(--gold)}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* ===================== REALISTIC 3D TV STUDIO ===================== */
 const canvas = document.getElementById('studio3d');
@@ -467,7 +468,7 @@ host.rightArm.add(micHead);
 /* ===================== ASSISTANT (XANALARI AÇAN KÖMƏKÇİ) ===================== */
 const flipper = createPerson({ skin: 0xf2c6ae, hair: 0x2a1810, suit: 0x7c1d3c, shirt: 0xfff5e6, tie: 0xf6cb67, skirt: true, hairStyle: 'bun' });
 flipper.root.position.set(6.9, 0, -5.8);
-flipper.root.lookAt(0, 5.2, -6.5);
+flipper.root.lookAt(6.9, 0, 4);
 scene.add(flipper.root);
 
 // Pointer Wand for Assistant
@@ -710,6 +711,26 @@ window.setCamera = function(preset, btn) {
 controls.addEventListener('start', () => { lerpCam = false; });
 
 let wheelCurrentRot = 0, wheelTargetRot = 0, confettiBurst = 0;
+
+const gltfLoader = new GLTFLoader();
+window.loadCustomHumanGLB = function(url, targetRole = 'host') {
+  gltfLoader.load(url, gltf => {
+    const model = gltf.scene;
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (targetRole === 'host') {
+      scene.remove(host.root);
+      model.position.copy(host.root.position);
+      model.scale.setScalar(1.05);
+      scene.add(model);
+    } else if (targetRole === 'flipper') {
+      scene.remove(flipper.root);
+      model.position.copy(flipper.root.position);
+      model.scale.setScalar(1.0);
+      scene.add(model);
+    }
+  }, undefined, () => {});
+};
+
 const clock = new THREE.Clock();
 
 function animate() {
@@ -845,7 +866,7 @@ function render(s) {
   $('seats').replaceChildren();
   s.seats.forEach((p, i) => {
     const d = el('div', '', $('seats'), 'pod' + (i === s.turn ? ' on' : '') + (p.out ? ' out' : ''));
-    el('strong', (p.isBot ? '🤖 ' : (p.online ? '🎙️ ' : '📴 ')) + p.name, d);
+    el('strong', (p.isBot ? '🤖 ' : (p.online ? '🎙️ ' : '📴 ')) + p.name + (p.isBot && i === s.turn ? ' · canlı' : ''), d);
     el('div', String(p.score) + ' xal', d, 'score');
   });
 
@@ -872,7 +893,7 @@ function render(s) {
 
   $('solveBtn').disabled = !myTurn || !['spin', 'letter', 'superSolve'].includes(s.phase);
   $('fillBotsBtn').disabled = !session?.isOwner || s.phase !== 'lobby' || s.lobby.length >= 7;
-  $('nextBtn').disabled = !session?.isOwner || !['roundEnd', 'lobby'].includes(s.phase);
+  $('nextBtn').disabled = (!session?.isOwner && !s.hasBots) || !['roundEnd', 'lobby'].includes(s.phase);
   deadline = s.timeLeft ? Date.now() + s.timeLeft : 0;
 
   if (lastSay !== s.say) {
